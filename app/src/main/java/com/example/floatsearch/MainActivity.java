@@ -8,7 +8,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -28,7 +27,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         int side = Ui.dp(this, 20);
@@ -52,19 +50,6 @@ public class MainActivity extends Activity {
             startForegroundService(new Intent(this, OverlayService.class));
         });
         add(layout, "Выключить", () -> stopService(new Intent(this, OverlayService.class)));
-
-        layout.addView(Ui.header(this, "Spotify"));
-        EditText playlist = new EditText(this);
-        playlist.setHint("Ссылка на плейлист");
-        playlist.setSingleLine(true);
-        playlist.setText(prefs.getString("playlist", ""));
-        layout.addView(playlist);
-        add(layout, "Сохранить плейлист", () -> {
-            prefs.edit().putString("playlist", playlist.getText().toString().trim()).apply();
-            Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show();
-        });
-        add(layout, "Разрешить управление Spotify", () ->
-                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
         layout.addView(Ui.header(this, "Музыка из файлов"));
         add(layout, "Выбрать папку с музыкой", () ->
