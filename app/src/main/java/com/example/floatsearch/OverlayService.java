@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
@@ -21,6 +22,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.media.AudioManager;
 import android.view.KeyEvent;
 import android.widget.LinearLayout;
@@ -34,7 +36,10 @@ public class OverlayService extends Service {
     private TextView bubble, close;
     private EditText input;
     private LinearLayout panel;
-    private Button record;
+    private ScrollView scroll;
+    private SearchWindow results;
+    private LinearLayout obs;
+    private Button record, pause;
     private SeekBar volume;
     private TikTokWindow tiktok;
 
@@ -85,8 +90,16 @@ public class OverlayService extends Service {
         bar.addView(input, new LinearLayout.LayoutParams(dp(220), dp(56)));
         bar.addView(close);
         panel = buildPanel();
-        panel.setVisibility(View.GONE);
-        root.addView(panel);
+        scroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int width, int height) {
+                int max = getResources().getDisplayMetrics().heightPixels * 6 / 10;
+                super.onMeasure(width, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
+            }
+        };
+        scroll.addView(panel);
+        scroll.setVisibility(View.GONE);
+        root.addView(scroll, new LinearLayout.LayoutParams(dp(280), LinearLayout.LayoutParams.WRAP_CONTENT));
         input.setVisibility(View.GONE);
         close.setVisibility(View.GONE);
 
@@ -137,6 +150,7 @@ public class OverlayService extends Service {
 
         wm.addView(root, params);
         tiktok = new TikTokWindow(this, wm);
+        results = new SearchWindow(this, wm);
     }
 
     private LinearLayout buildPanel() {
@@ -145,21 +159,15 @@ public class OverlayService extends Service {
         box.setPadding(dp(12), 0, dp(12), dp(12));
         box.setMinimumWidth(dp(260));
 
-        CheckBox mic = new CheckBox(this);
-        mic.setText("Писать микрофон");
-        mic.setTextColor(Color.BLACK);
+        obs = buildObsMenu();
+        obs.setVisibility(View.GONE);
 
-        record = new Button(this);
-        record.setOnClickListener(v -> {
-            if (RecordService.running) {
-                stopService(new Intent(this, RecordService.class));
-                record.setText("⏺ Начать запись");
-            } else {
-                toggleMenu();
-                startActivity(new Intent(this, CaptureActivity.class)
-                        .putExtra("mic", mic.isChecked())
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            }
+        Button obsButton = new Button(this);
+        obsButton.setText("🎬 OBS: запись экрана");
+        obsButton.setOnClickListener(v -> {
+            obs.setVisibility(obs.getVisibility() == View.GONE ? View.VISIBLE : View.GONE);
+            refreshRecordButtons();
+            wm.updateViewLayout(root, params);
         });
 
         Button music = new Button(this);
@@ -197,12 +205,76 @@ public class OverlayService extends Service {
 
         box.addView(links);
         box.addView(feed);
-        box.addView(record);
-        box.addView(mic);
+        box.addView(obsButton);
+        box.addView(obs);
         box.addView(music);
         box.addView(label);
         box.addView(volume);
         return box;
+    }
+
+    private LinearLayout buildObsMenu() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
+
+        record = new Button(this);
+        record.setOnClickListener(v -> {
+            if (RecordService.running) {
+                stopService(new Intent(this, RecordService.class));
+                toggleMenu();
+            } else {
+                toggleMenu();
+                startActivity(new Intent(this, CaptureActivity.class)
+                        .putExtra("mic", prefs.getBoolean("rec_mic", false))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+        });
+
+        pause = new Button(this);
+        pause.setOnClickListener(v -> {
+            startService(new Intent(this, RecordService.class).setAction("pause"));
+            toggleMenu();
+        });
+
+        CheckBox mic = new CheckBox(this);
+        mic.setText("Писать микрофон");
+        mic.setTextColor(Color.BLACK);
+        mic.setChecked(prefs.getBoolean("rec_mic", false));
+        mic.setOnCheckedChangeListener((v, checked) ->
+                prefs.edit().putBoolean("rec_mic", checked).apply());
+
+        box.addView(record);
+        box.addView(pause);
+        box.addView(mic);
+        box.addView(option(prefs, "rec_res", "Качество: ", "p", new int[]{1080, 720, 480}));
+        box.addView(option(prefs, "rec_fps", "Кадры: ", " FPS", new int[]{30, 60}));
+        box.addView(option(prefs, "rec_mbps", "Битрейт: ", " Мбит/с", new int[]{8, 12, 4}));
+        return box;
+    }
+
+    // кнопка, которая по нажатию переключает значение настройки по кругу
+    private Button option(SharedPreferences prefs, String key, String title, String unit, int[] values) {
+        Button button = new Button(this);
+        button.setAllCaps(false);
+        button.setText(title + prefs.getInt(key, values[0]) + unit);
+        button.setOnClickListener(v -> {
+            int current = prefs.getInt(key, values[0]);
+            int index = 0;
+            for (int i = 0; i < values.length; i++) {
+                if (values[i] == current) index = i;
+            }
+            int chosen = values[(index + 1) % values.length];
+            prefs.edit().putInt(key, chosen).apply();
+            button.setText(title + chosen + unit);
+        });
+        return button;
+    }
+
+    private void refreshRecordButtons() {
+        record.setText(RecordService.running ? "⏹ Остановить запись" : "⏺ Начать запись");
+        pause.setText(RecordService.paused ? "▶ Продолжить" : "⏸ Пауза");
+        pause.setEnabled(RecordService.running);
     }
 
     private void addLink(LinearLayout row, String title, String url) {
@@ -222,13 +294,13 @@ public class OverlayService extends Service {
     }
 
     private void toggleMenu() {
-        if (panel.getVisibility() == View.GONE) {
+        if (scroll.getVisibility() == View.GONE) {
             AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
             volume.setProgress(audio.getStreamVolume(AudioManager.STREAM_MUSIC));
-            record.setText(RecordService.running ? "⏹ Остановить запись" : "⏺ Начать запись");
-            panel.setVisibility(View.VISIBLE);
+            obs.setVisibility(View.GONE);
+            scroll.setVisibility(View.VISIBLE);
         } else {
-            panel.setVisibility(View.GONE);
+            scroll.setVisibility(View.GONE);
         }
         wm.updateViewLayout(root, params);
     }
@@ -279,14 +351,7 @@ public class OverlayService extends Service {
         String query = input.getText().toString().trim();
         if (query.isEmpty()) return;
         collapse();
-        Intent intent = new Intent(Intent.ACTION_VIEW,
-                Uri.parse("https://www.google.com/search?q=" + Uri.encode(query)));
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(intent);
-        } catch (Exception e) {
-            Toast.makeText(this, "Не найден браузер", Toast.LENGTH_SHORT).show();
-        }
+        results.show("https://www.google.com/search?q=" + Uri.encode(query));
     }
 
     private InputMethodManager keyboard() {
@@ -310,6 +375,7 @@ public class OverlayService extends Service {
     @Override
     public void onDestroy() {
         if (tiktok != null) tiktok.hide();
+        if (results != null) results.hide();
         if (root != null) wm.removeView(root);
         super.onDestroy();
     }

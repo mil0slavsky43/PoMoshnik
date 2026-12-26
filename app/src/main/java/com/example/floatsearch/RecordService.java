@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
@@ -25,6 +26,7 @@ import android.widget.Toast;
 
 public class RecordService extends Service {
     static boolean running;
+    static boolean paused;
 
     private MediaProjection projection;
     private VirtualDisplay display;
@@ -40,6 +42,14 @@ public class RecordService extends Service {
     public int onStartCommand(Intent intent, int flags, int id) {
         if (intent == null || "stop".equals(intent.getAction())) {
             stopSelf();
+            return START_NOT_STICKY;
+        }
+        if ("pause".equals(intent.getAction())) {
+            if (running) {
+                if (paused) recorder.resume();
+                else recorder.pause();
+                paused = !paused;
+            }
             return START_NOT_STICKY;
         }
         if (running) return START_NOT_STICKY;
@@ -71,7 +81,9 @@ public class RecordService extends Service {
 
             DisplayMetrics metrics = new DisplayMetrics();
             getSystemService(WindowManager.class).getDefaultDisplay().getRealMetrics(metrics);
-            float scale = Math.min(1f, 1920f / Math.max(metrics.widthPixels, metrics.heightPixels));
+            SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
+            float scale = Math.min(1f, (float) prefs.getInt("rec_res", 1080)
+                    / Math.min(metrics.widthPixels, metrics.heightPixels));
             int width = (int) (metrics.widthPixels * scale) / 16 * 16;
             int height = (int) (metrics.heightPixels * scale) / 16 * 16;
 
@@ -89,8 +101,8 @@ public class RecordService extends Service {
             recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
             if (mic) recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
             recorder.setVideoSize(width, height);
-            recorder.setVideoFrameRate(30);
-            recorder.setVideoEncodingBitRate(8_000_000);
+            recorder.setVideoFrameRate(prefs.getInt("rec_fps", 30));
+            recorder.setVideoEncodingBitRate(prefs.getInt("rec_mbps", 8) * 1_000_000);
             recorder.setOutputFile(file.getFileDescriptor());
             recorder.prepare();
 
@@ -109,6 +121,7 @@ public class RecordService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        paused = false;
         boolean saved = false;
         if (recorder != null) {
             if (started) {
