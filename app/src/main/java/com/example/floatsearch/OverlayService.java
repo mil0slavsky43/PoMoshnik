@@ -1,0 +1,316 @@
+package com.example.floatsearch;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.IBinder;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.SeekBar;
+import android.media.AudioManager;
+import android.view.KeyEvent;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+public class OverlayService extends Service {
+    private WindowManager wm;
+    private WindowManager.LayoutParams params;
+    private LinearLayout root;
+    private TextView bubble, close;
+    private EditText input;
+    private LinearLayout panel;
+    private Button record;
+    private SeekBar volume;
+    private TikTokWindow tiktok;
+
+    @Override
+    public IBinder onBind(Intent intent) { return null; }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        NotificationChannel channel = new NotificationChannel(
+                "overlay", "Плавающий поиск", NotificationManager.IMPORTANCE_LOW);
+        getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        startForeground(1, new Notification.Builder(this, "overlay")
+                .setContentTitle("Плавающий поиск включён")
+                .setSmallIcon(android.R.drawable.ic_menu_search)
+                .build());
+
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.WHITE);
+        background.setCornerRadius(dp(28));
+        background.setStroke(dp(1), Color.LTGRAY);
+        root.setBackground(background);
+
+        bubble = button("🔍");
+        input = new EditText(this);
+        input.setHint("Поиск в Google");
+        input.setTextColor(Color.BLACK);
+        input.setHintTextColor(Color.GRAY);
+        input.setSingleLine(true);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        input.setOnEditorActionListener((v, action, event) -> {
+            search();
+            return true;
+        });
+        close = button("✕");
+        close.setOnClickListener(v -> collapse());
+
+        TextView menu = button("☰");
+        menu.setOnClickListener(v -> toggleMenu());
+        root.addView(bar);
+        bar.addView(bubble);
+        bar.addView(menu);
+        bar.addView(input, new LinearLayout.LayoutParams(dp(220), dp(56)));
+        bar.addView(close);
+        panel = buildPanel();
+        panel.setVisibility(View.GONE);
+        root.addView(panel);
+        input.setVisibility(View.GONE);
+        close.setVisibility(View.GONE);
+
+        params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.TOP | Gravity.START;
+        params.x = dp(8);
+        params.y = dp(120);
+
+        bubble.setOnTouchListener(new View.OnTouchListener() {
+            private float downX, downY;
+            private int startX, startY;
+            private boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                        startX = params.x;
+                        startY = params.y;
+                        moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                        if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) moved = true;
+                        if (moved) {
+                            params.x = startX + (int) dx;
+                            params.y = startY + (int) dy;
+                            wm.updateViewLayout(root, params);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!moved) {
+                            if (input.getVisibility() == View.GONE) expand();
+                            else search();
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
+
+        wm.addView(root, params);
+        tiktok = new TikTokWindow(this, wm);
+    }
+
+    private LinearLayout buildPanel() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), 0, dp(12), dp(12));
+        box.setMinimumWidth(dp(260));
+
+        CheckBox mic = new CheckBox(this);
+        mic.setText("Писать микрофон");
+        mic.setTextColor(Color.BLACK);
+
+        record = new Button(this);
+        record.setOnClickListener(v -> {
+            if (RecordService.running) {
+                stopService(new Intent(this, RecordService.class));
+                record.setText("⏺ Начать запись");
+            } else {
+                toggleMenu();
+                startActivity(new Intent(this, CaptureActivity.class)
+                        .putExtra("mic", mic.isChecked())
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+        });
+
+        Button music = new Button(this);
+        music.setText("🎵 Включить музыку");
+        music.setOnClickListener(v -> playMusic());
+
+        TextView label = new TextView(this);
+        label.setText("Громкость");
+        label.setTextColor(Color.BLACK);
+
+        AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        volume = new SeekBar(this);
+        volume.setMax(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int value, boolean fromUser) {
+                if (fromUser) audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+
+        Button feed = new Button(this);
+        feed.setText("📱 Лента TikTok");
+        feed.setOnClickListener(v -> {
+            toggleMenu();
+            if (tiktok.isShown()) tiktok.hide();
+            else tiktok.show();
+        });
+
+        LinearLayout links = new LinearLayout(this);
+        addLink(links, "Twitch", "https://www.twitch.tv");
+        addLink(links, "YouTube", "https://www.youtube.com");
+        addLink(links, "D2PT", "https://dota2protracker.com");
+
+        box.addView(links);
+        box.addView(feed);
+        box.addView(record);
+        box.addView(mic);
+        box.addView(music);
+        box.addView(label);
+        box.addView(volume);
+        return box;
+    }
+
+    private void addLink(LinearLayout row, String title, String url) {
+        Button link = new Button(this);
+        link.setText(title);
+        link.setAllCaps(false);
+        link.setOnClickListener(v -> {
+            toggleMenu();
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception e) {
+                Toast.makeText(this, "Не удалось открыть " + title, Toast.LENGTH_SHORT).show();
+            }
+        });
+        row.addView(link, new LinearLayout.LayoutParams(0, dp(52), 1));
+    }
+
+    private void toggleMenu() {
+        if (panel.getVisibility() == View.GONE) {
+            AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+            volume.setProgress(audio.getStreamVolume(AudioManager.STREAM_MUSIC));
+            record.setText(RecordService.running ? "⏹ Остановить запись" : "⏺ Начать запись");
+            panel.setVisibility(View.VISIBLE);
+        } else {
+            panel.setVisibility(View.GONE);
+        }
+        wm.updateViewLayout(root, params);
+    }
+
+    private void playMusic() {
+        String link = getSharedPreferences("app", MODE_PRIVATE).getString("playlist", "");
+        if (link.isEmpty()) {
+            Toast.makeText(this, "Сначала сохраните ссылку на плейлист в приложении",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                    .setPackage("com.spotify.music")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось открыть Spotify", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // Spotify открывает плейлист; пробуем нажать «play» как с гарнитуры
+        root.postDelayed(() -> {
+            AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY));
+            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY));
+        }, 2500);
+    }
+
+    private void expand() {
+        input.setVisibility(View.VISIBLE);
+        close.setVisibility(View.VISIBLE);
+        params.x = dp(8);
+        params.flags = 0; // окно получает фокус, чтобы открылась клавиатура
+        wm.updateViewLayout(root, params);
+        input.requestFocus();
+        input.postDelayed(() -> keyboard().showSoftInput(input, 0), 200);
+    }
+
+    private void collapse() {
+        keyboard().hideSoftInputFromWindow(input.getWindowToken(), 0);
+        input.setText("");
+        input.setVisibility(View.GONE);
+        close.setVisibility(View.GONE);
+        params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        wm.updateViewLayout(root, params);
+    }
+
+    private void search() {
+        String query = input.getText().toString().trim();
+        if (query.isEmpty()) return;
+        collapse();
+        Intent intent = new Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://www.google.com/search?q=" + Uri.encode(query)));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "Не найден браузер", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private InputMethodManager keyboard() {
+        return (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+    }
+
+    private TextView button(String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(22);
+        view.setTextColor(Color.DKGRAY);
+        view.setGravity(Gravity.CENTER);
+        view.setLayoutParams(new LinearLayout.LayoutParams(dp(56), dp(56)));
+        return view;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    public void onDestroy() {
+        if (tiktok != null) tiktok.hide();
+        if (root != null) wm.removeView(root);
+        super.onDestroy();
+    }
+}
