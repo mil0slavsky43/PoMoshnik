@@ -24,7 +24,6 @@ import android.widget.EditText;
 import android.widget.SeekBar;
 import android.widget.ScrollView;
 import android.media.AudioManager;
-import android.view.KeyEvent;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -38,6 +37,8 @@ public class OverlayService extends Service {
     private LinearLayout panel;
     private ScrollView scroll;
     private SearchWindow results;
+    private MusicPlayer player;
+    private Button music;
     private LinearLayout obs;
     private Button record, pause;
     private SeekBar volume;
@@ -58,6 +59,7 @@ public class OverlayService extends Service {
                 .build());
 
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        player = new MusicPlayer(this, this::refreshMusicButton);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         LinearLayout bar = new LinearLayout(this);
@@ -170,12 +172,34 @@ public class OverlayService extends Service {
             wm.updateViewLayout(root, params);
         });
 
-        Button music = new Button(this);
-        music.setText("🎵 Включить музыку");
-        music.setOnClickListener(v -> playMusic());
+        SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
+
+        music = new Button(this);
+        music.setOnClickListener(v -> player.toggle());
+        Button skip = new Button(this);
+        skip.setText("⏭ Следующий трек");
+        skip.setOnClickListener(v -> player.next());
+
+        TextView musicLabel = new TextView(this);
+        musicLabel.setText("Громкость музыки");
+        musicLabel.setTextColor(Color.BLACK);
+        SeekBar musicVolume = new SeekBar(this);
+        musicVolume.setMax(100);
+        musicVolume.setProgress(prefs.getInt("music_volume", 50));
+        musicVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int value, boolean fromUser) {
+                if (fromUser) {
+                    prefs.edit().putInt("music_volume", value).apply();
+                    player.applyVolume();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
 
         TextView label = new TextView(this);
-        label.setText("Громкость");
+        label.setText("Общая громкость телефона (медиа)");
         label.setTextColor(Color.BLACK);
 
         AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -208,6 +232,9 @@ public class OverlayService extends Service {
         box.addView(obsButton);
         box.addView(obs);
         box.addView(music);
+        box.addView(skip);
+        box.addView(musicLabel);
+        box.addView(musicVolume);
         box.addView(label);
         box.addView(volume);
         return box;
@@ -271,6 +298,10 @@ public class OverlayService extends Service {
         return button;
     }
 
+    private void refreshMusicButton() {
+        if (music != null) music.setText(player.isPlaying() ? "⏸ Пауза музыки" : "🎵 Включить музыку");
+    }
+
     private void refreshRecordButtons() {
         record.setText(RecordService.running ? "⏹ Остановить запись" : "⏺ Начать запись");
         pause.setText(RecordService.paused ? "▶ Продолжить" : "⏸ Пауза");
@@ -298,34 +329,12 @@ public class OverlayService extends Service {
             AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
             volume.setProgress(audio.getStreamVolume(AudioManager.STREAM_MUSIC));
             obs.setVisibility(View.GONE);
+            refreshMusicButton();
             scroll.setVisibility(View.VISIBLE);
         } else {
             scroll.setVisibility(View.GONE);
         }
         wm.updateViewLayout(root, params);
-    }
-
-    private void playMusic() {
-        String link = getSharedPreferences("app", MODE_PRIVATE).getString("playlist", "");
-        if (link.isEmpty()) {
-            Toast.makeText(this, "Сначала сохраните ссылку на плейлист в приложении",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link))
-                    .setPackage("com.spotify.music")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception e) {
-            Toast.makeText(this, "Не удалось открыть Spotify", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        // Spotify открывает плейлист; пробуем нажать «play» как с гарнитуры
-        root.postDelayed(() -> {
-            AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY));
-            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY));
-        }, 2500);
     }
 
     private void expand() {
@@ -374,6 +383,7 @@ public class OverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        if (player != null) player.release();
         if (tiktok != null) tiktok.hide();
         if (results != null) results.hide();
         if (root != null) wm.removeView(root);
