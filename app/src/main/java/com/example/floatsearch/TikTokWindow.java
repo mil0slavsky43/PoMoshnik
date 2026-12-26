@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -30,6 +31,8 @@ class TikTokWindow {
     private WebView web;
     private WindowManager.LayoutParams params;
     private boolean sound;
+    private boolean loggingIn;
+    private int smallX, smallY, smallW, smallH;
     private int interval = 1;
 
     TikTokWindow(Context context, WindowManager wm) {
@@ -43,6 +46,7 @@ class TikTokWindow {
     void show() {
         if (root != null) return;
         sound = false;
+        loggingIn = false;
 
         web = createWeb();
 
@@ -58,6 +62,13 @@ class TikTokWindow {
             speed.setText(INTERVALS[interval] + "с");
             handler.removeCallbacks(next);
             handler.postDelayed(next, INTERVALS[interval] * 1000L);
+        });
+        Button login = button("Войти");
+        login.setAllCaps(false);
+        login.setOnClickListener(v -> {
+            setLogin(!loggingIn);
+            login.setText(loggingIn ? "Готово" : "Войти");
+            speed.setEnabled(!loggingIn);
         });
         Button close = button("✕");
         close.setOnClickListener(v -> hide());
@@ -76,6 +87,7 @@ class TikTokWindow {
         root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
+        root.addView(login, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
         root.addView(title, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
         root.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(controls, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
@@ -122,6 +134,8 @@ class TikTokWindow {
                 return true;
             }
         });
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true);
         view.loadUrl(FEED);
         return view;
     }
@@ -158,8 +172,41 @@ class TikTokWindow {
         };
     }
 
+    // вход в аккаунт: большое окно с клавиатурой и без автообновления
+    private void setLogin(boolean on) {
+        loggingIn = on;
+        handler.removeCallbacks(next);
+        if (on) {
+            smallX = params.x;
+            smallY = params.y;
+            smallW = params.width;
+            smallH = params.height;
+            DisplayMetrics screen = context.getResources().getDisplayMetrics();
+            params.x = 0;
+            params.y = 0;
+            params.width = screen.widthPixels;
+            params.height = screen.heightPixels * 85 / 100;
+            params.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                    | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
+            web.loadUrl("https://www.tiktok.com/login");
+        } else {
+            params.x = smallX;
+            params.y = smallY;
+            params.width = smallW;
+            params.height = smallH;
+            params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
+            CookieManager.getInstance().flush();
+            web.loadUrl(FEED);
+            handler.postDelayed(next, INTERVALS[interval] * 1000L);
+        }
+        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        wm.updateViewLayout(root, params);
+    }
+
     void hide() {
         if (root == null) return;
+        CookieManager.getInstance().flush();
         handler.removeCallbacks(keepSound);
         handler.removeCallbacks(next);
         wm.removeView(root);
