@@ -7,6 +7,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
@@ -48,6 +49,25 @@ public class MainActivity extends Activity {
         folder.setOnClickListener(v ->
                 startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 2));
         layout.addView(folder);
+
+        EditText playlist = new EditText(this);
+        playlist.setHint("Ссылка на плейлист Spotify");
+        playlist.setSingleLine(true);
+        playlist.setText(getSharedPreferences("app", MODE_PRIVATE).getString("playlist", ""));
+        Button save = new Button(this);
+        save.setText("Сохранить плейлист");
+        save.setOnClickListener(v -> {
+            getSharedPreferences("app", MODE_PRIVATE).edit()
+                    .putString("playlist", playlist.getText().toString().trim()).apply();
+            Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show();
+        });
+        Button access = new Button(this);
+        access.setText("Разрешить управление Spotify");
+        access.setOnClickListener(v ->
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        layout.addView(playlist);
+        layout.addView(save);
+        layout.addView(access);
         layout.addView(start);
         layout.addView(stop);
         setContentView(layout);

@@ -38,6 +38,7 @@ public class OverlayService extends Service {
     private ScrollView scroll;
     private SearchWindow results;
     private MusicPlayer player;
+    private SpotifyControl spotify;
     private Button music;
     private LinearLayout obs;
     private Button record, pause;
@@ -60,6 +61,7 @@ public class OverlayService extends Service {
 
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         player = new MusicPlayer(this, this::refreshMusicButton);
+        spotify = new SpotifyControl(this);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         LinearLayout bar = new LinearLayout(this);
@@ -177,11 +179,11 @@ public class OverlayService extends Service {
         music = new Button(this);
         music.setOnClickListener(v -> player.toggle());
         Button skip = new Button(this);
-        skip.setText("⏭ Следующий трек");
+        skip.setText("⏭ Файлы: следующий");
         skip.setOnClickListener(v -> player.next());
 
         TextView musicLabel = new TextView(this);
-        musicLabel.setText("Громкость музыки");
+        musicLabel.setText("Громкость музыки из файлов");
         musicLabel.setTextColor(Color.BLACK);
         SeekBar musicVolume = new SeekBar(this);
         musicVolume.setMax(100);
@@ -231,6 +233,14 @@ public class OverlayService extends Service {
         box.addView(feed);
         box.addView(obsButton);
         box.addView(obs);
+        Button spotifyPlay = new Button(this);
+        spotifyPlay.setText("🟢 Spotify: играть / пауза");
+        spotifyPlay.setOnClickListener(v -> spotify.toggle());
+        Button spotifySkip = new Button(this);
+        spotifySkip.setText("⏭ Spotify: следующий");
+        spotifySkip.setOnClickListener(v -> spotify.next());
+        box.addView(spotifyPlay);
+        box.addView(spotifySkip);
         box.addView(music);
         box.addView(skip);
         box.addView(musicLabel);
@@ -299,7 +309,7 @@ public class OverlayService extends Service {
     }
 
     private void refreshMusicButton() {
-        if (music != null) music.setText(player.isPlaying() ? "⏸ Пауза музыки" : "🎵 Включить музыку");
+        if (music != null) music.setText(player.isPlaying() ? "⏸ Пауза (файлы)" : "🎵 Музыка из файлов");
     }
 
     private void refreshRecordButtons() {
