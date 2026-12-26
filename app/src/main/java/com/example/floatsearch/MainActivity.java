@@ -2,6 +2,7 @@ package com.example.floatsearch;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -9,6 +10,8 @@ import android.provider.Settings;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
@@ -25,13 +28,22 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(48, 200, 48, 48);
+        int side = Ui.dp(this, 20);
+        layout.setPadding(side, Ui.dp(this, 48), side, side);
 
-        Button start = new Button(this);
-        start.setText("Включить плавающий поиск");
-        start.setOnClickListener(v -> {
+        TextView title = new TextView(this);
+        title.setText("Поиск");
+        title.setTextSize(32);
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Плавающая панель поверх приложений");
+        layout.addView(title);
+        layout.addView(subtitle);
+
+        layout.addView(Ui.header(this, "Панель"));
+        Button start = add(layout, "Включить панель", () -> {
             if (!Settings.canDrawOverlays(this)) {
                 startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:" + getPackageName())));
@@ -39,42 +51,45 @@ public class MainActivity extends Activity {
             }
             startForegroundService(new Intent(this, OverlayService.class));
         });
+        add(layout, "Выключить", () -> stopService(new Intent(this, OverlayService.class)));
 
-        Button stop = new Button(this);
-        stop.setText("Выключить");
-        stop.setOnClickListener(v -> stopService(new Intent(this, OverlayService.class)));
-
-        Button folder = new Button(this);
-        folder.setText("Выбрать папку с музыкой");
-        folder.setOnClickListener(v ->
-                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 2));
-        layout.addView(folder);
-
+        layout.addView(Ui.header(this, "Spotify"));
         EditText playlist = new EditText(this);
-        playlist.setHint("Ссылка на плейлист Spotify");
+        playlist.setHint("Ссылка на плейлист");
         playlist.setSingleLine(true);
-        playlist.setText(getSharedPreferences("app", MODE_PRIVATE).getString("playlist", ""));
-        Button save = new Button(this);
-        save.setText("Сохранить плейлист");
-        save.setOnClickListener(v -> {
-            getSharedPreferences("app", MODE_PRIVATE).edit()
-                    .putString("playlist", playlist.getText().toString().trim()).apply();
+        playlist.setText(prefs.getString("playlist", ""));
+        layout.addView(playlist);
+        add(layout, "Сохранить плейлист", () -> {
+            prefs.edit().putString("playlist", playlist.getText().toString().trim()).apply();
             Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show();
         });
-        Button access = new Button(this);
-        access.setText("Разрешить управление Spotify");
-        access.setOnClickListener(v ->
+        add(layout, "Разрешить управление Spotify", () ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        layout.addView(playlist);
-        layout.addView(save);
-        layout.addView(access);
-        layout.addView(start);
-        layout.addView(stop);
-        setContentView(layout);
+
+        layout.addView(Ui.header(this, "Музыка из файлов"));
+        add(layout, "Выбрать папку с музыкой", () ->
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 2));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Ui.BACKGROUND);
+        scroll.addView(layout);
+        setContentView(scroll);
+        Ui.style(layout);
+        Ui.primary(start);
+        subtitle.setTextColor(Ui.MUTED);
 
         String mic = "android.permission.RECORD_AUDIO";
         requestPermissions(Build.VERSION.SDK_INT >= 33
                 ? new String[]{"android.permission.POST_NOTIFICATIONS", mic}
                 : new String[]{mic}, 1);
+    }
+
+    private Button add(LinearLayout layout, String text, Runnable action) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setOnClickListener(v -> action.run());
+        layout.addView(button, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
+        return button;
     }
 }

@@ -9,7 +9,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.IBinder;
 import android.view.Gravity;
@@ -66,11 +65,7 @@ public class OverlayService extends Service {
         root.setOrientation(LinearLayout.VERTICAL);
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.WHITE);
-        background.setCornerRadius(dp(28));
-        background.setStroke(dp(1), Color.LTGRAY);
-        root.setBackground(background);
+        root.setBackground(Ui.card(this));
 
         bubble = button("🔍");
         input = new EditText(this);
@@ -152,6 +147,7 @@ public class OverlayService extends Service {
             }
         });
 
+        Ui.style(root);
         wm.addView(root, params);
         tiktok = new TikTokWindow(this, wm);
         results = new SearchWindow(this, wm);
@@ -201,7 +197,7 @@ public class OverlayService extends Service {
         });
 
         TextView label = new TextView(this);
-        label.setText("Общая громкость телефона (медиа)");
+        label.setText("Общая громкость (медиа)");
         label.setTextColor(Color.BLACK);
 
         AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -229,8 +225,10 @@ public class OverlayService extends Service {
         addLink(links, "YouTube", "https://www.youtube.com");
         addLink(links, "D2PT", "https://dota2protracker.com");
 
+        box.addView(Ui.header(this, "Ярлыки"));
         box.addView(links);
         box.addView(feed);
+        box.addView(Ui.header(this, "Запись"));
         box.addView(obsButton);
         box.addView(obs);
         Button spotifyPlay = new Button(this);
@@ -239,6 +237,7 @@ public class OverlayService extends Service {
         Button spotifySkip = new Button(this);
         spotifySkip.setText("⏭ Spotify: следующий");
         spotifySkip.setOnClickListener(v -> spotify.next());
+        box.addView(Ui.header(this, "Музыка"));
         box.addView(spotifyPlay);
         box.addView(spotifySkip);
         box.addView(music);

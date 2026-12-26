@@ -82,6 +82,9 @@ class SearchWindow {
         params.x = screen.widthPixels / 20;
         params.y = screen.heightPixels / 5;
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        Ui.style(root);
+        root.setBackground(Ui.shape(context, Ui.SURFACE, 20));
+        root.setClipToOutline(true);
         wm.addView(root, params);
         web.loadUrl(url);
     }
@@ -99,7 +102,7 @@ class SearchWindow {
         view.setText(text);
         view.setTextSize(18);
         view.setTextColor(Color.WHITE);
-        view.setBackgroundColor(Color.DKGRAY);
+        view.setBackgroundColor(Ui.SURFACE);
         view.setGravity(text.equals("⤡") ? Gravity.END | Gravity.CENTER_VERTICAL : Gravity.CENTER);
         view.setPadding(0, 0, dp(12), 0);
         return view;

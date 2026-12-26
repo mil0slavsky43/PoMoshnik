@@ -103,6 +103,9 @@ class TikTokWindow {
         DisplayMetrics screen = context.getResources().getDisplayMetrics();
         params.x = screen.widthPixels - params.width;
         params.y = Math.max(0, (screen.heightPixels - params.height) / 2);
+        Ui.style(root);
+        root.setBackground(Ui.shape(context, Ui.SURFACE, 20));
+        root.setClipToOutline(true);
         wm.addView(root, params);
 
         handler.post(keepSound);
