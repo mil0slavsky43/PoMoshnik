@@ -23,9 +23,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.SeekBar;
 import android.widget.ScrollView;
-import android.media.AudioManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -39,13 +37,9 @@ public class OverlayService extends Service {
     private LinearLayout panel;
     private ScrollView scroll;
     private SearchWindow results;
-    private MusicPlayer player;
     private SpotifyControl spotify;
-    private Button music;
     private LinearLayout obs;
     private Button record, pause;
-    private SeekBar volume;
-    private TikTokWindow tiktok;
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
@@ -62,7 +56,6 @@ public class OverlayService extends Service {
                 .build());
 
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        player = new MusicPlayer(this, this::refreshMusicButton);
         spotify = new SpotifyControl(this);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -152,7 +145,6 @@ public class OverlayService extends Service {
 
         Ui.style(root);
         wm.addView(root, params);
-        tiktok = new TikTokWindow(this, wm);
         results = new SearchWindow(this, wm);
     }
 
@@ -160,106 +152,49 @@ public class OverlayService extends Service {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(12), 0, dp(12), dp(12));
-        box.setMinimumWidth(dp(260));
 
+        box.addView(Ui.header(this, "Приложения"));
+        LinearLayout first = row(box, 76);
+        tile(first, "🎧\nSpotify", "#1F6F43", () -> openInWindow("Spotify", "com.spotify.music"));
+        tile(first, "🎬\nTikTok", "#8A2A52", () ->
+                openInWindow("TikTok", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill"));
+        LinearLayout second = row(box, 76);
+        tile(second, "▶\nYouTube", "#8C2B2B", () -> openLink("YouTube", "https://www.youtube.com"));
+        tile(second, "💬\nTwitch", "#553A99", () -> openLink("Twitch", "https://www.twitch.tv"));
+        tile(second, "📊\nD2PT", "#7A4A1E", () -> openLink("D2PT", "https://dota2protracker.com"));
+
+        box.addView(Ui.header(this, "Плеер"));
+        LinearLayout media = row(box, 52);
+        tile(media, "⏯  Пауза", null, () -> spotify.toggle());
+        tile(media, "⏭  Дальше", null, () -> spotify.next());
+
+        box.addView(Ui.header(this, "Запись экрана"));
         obs = buildObsMenu();
         obs.setVisibility(View.GONE);
-
-        Button obsButton = new Button(this);
-        obsButton.setText("🎬 OBS: запись экрана");
-        obsButton.setOnClickListener(v -> {
+        LinearLayout recording = row(box, 52);
+        tile(recording, "⏺  OBS", null, () -> {
             obs.setVisibility(obs.getVisibility() == View.GONE ? View.VISIBLE : View.GONE);
             refreshRecordButtons();
             wm.updateViewLayout(root, params);
         });
-
-        SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
-
-        music = new Button(this);
-        music.setOnClickListener(v -> player.toggle());
-        Button skip = new Button(this);
-        skip.setText("⏭ Файлы: следующий");
-        skip.setOnClickListener(v -> player.next());
-
-        TextView musicLabel = new TextView(this);
-        musicLabel.setText("Громкость музыки из файлов");
-        musicLabel.setTextColor(Color.BLACK);
-        SeekBar musicVolume = new SeekBar(this);
-        musicVolume.setMax(100);
-        musicVolume.setProgress(prefs.getInt("music_volume", 50));
-        musicVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar s, int value, boolean fromUser) {
-                if (fromUser) {
-                    prefs.edit().putInt("music_volume", value).apply();
-                    player.applyVolume();
-                }
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) { }
-        });
-
-        TextView label = new TextView(this);
-        label.setText("Общая громкость (медиа)");
-        label.setTextColor(Color.BLACK);
-
-        AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-        volume = new SeekBar(this);
-        volume.setMax(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
-        volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar s, int value, boolean fromUser) {
-                if (fromUser) audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0);
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) { }
-        });
-
-        Button feed = new Button(this);
-        feed.setText("📱 Лента TikTok");
-        feed.setOnClickListener(v -> {
-            toggleMenu();
-            if (tiktok.isShown()) tiktok.hide();
-            else tiktok.show();
-        });
-
-        LinearLayout links = new LinearLayout(this);
-        addLink(links, "Twitch", "https://www.twitch.tv");
-        addLink(links, "YouTube", "https://www.youtube.com");
-        addLink(links, "D2PT", "https://dota2protracker.com");
-
-        box.addView(Ui.header(this, "Ярлыки"));
-        box.addView(links);
-
-        Button spotifyWindow = new Button(this);
-        spotifyWindow.setText("Spotify в окне");
-        spotifyWindow.setOnClickListener(v -> openInWindow("Spotify", "com.spotify.music"));
-        Button tiktokWindow = new Button(this);
-        tiktokWindow.setText("TikTok в окне");
-        tiktokWindow.setOnClickListener(v ->
-                openInWindow("TikTok", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill"));
-        box.addView(spotifyWindow);
-        box.addView(tiktokWindow);
-        box.addView(feed);
-        box.addView(Ui.header(this, "Запись"));
-        box.addView(obsButton);
         box.addView(obs);
-        Button spotifyPlay = new Button(this);
-        spotifyPlay.setText("🟢 Spotify: играть / пауза");
-        spotifyPlay.setOnClickListener(v -> spotify.toggle());
-        Button spotifySkip = new Button(this);
-        spotifySkip.setText("⏭ Spotify: следующий");
-        spotifySkip.setOnClickListener(v -> spotify.next());
-        box.addView(Ui.header(this, "Музыка"));
-        box.addView(spotifyPlay);
-        box.addView(spotifySkip);
-        box.addView(music);
-        box.addView(skip);
-        box.addView(musicLabel);
-        box.addView(musicVolume);
-        box.addView(label);
-        box.addView(volume);
         return box;
+    }
+
+    private LinearLayout row(LinearLayout box, int height) {
+        LinearLayout row = new LinearLayout(this);
+        box.addView(row, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(height)));
+        return row;
+    }
+
+    private void tile(LinearLayout row, String text, String color, Runnable action) {
+        Button tile = new Button(this);
+        tile.setText(text);
+        tile.setPadding(0, 0, 0, 0);
+        if (color != null) tile.setTag(Color.parseColor(color));
+        tile.setOnClickListener(v -> action.run());
+        row.addView(tile, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
     }
 
     private LinearLayout buildObsMenu() {
@@ -320,30 +255,20 @@ public class OverlayService extends Service {
         return button;
     }
 
-    private void refreshMusicButton() {
-        if (music != null) music.setText(player.isPlaying() ? "⏸ Пауза (файлы)" : "🎵 Музыка из файлов");
-    }
-
     private void refreshRecordButtons() {
         record.setText(RecordService.running ? "⏹ Остановить запись" : "⏺ Начать запись");
         pause.setText(RecordService.paused ? "▶ Продолжить" : "⏸ Пауза");
         pause.setEnabled(RecordService.running);
     }
 
-    private void addLink(LinearLayout row, String title, String url) {
-        Button link = new Button(this);
-        link.setText(title);
-        link.setAllCaps(false);
-        link.setOnClickListener(v -> {
-            toggleMenu();
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (Exception e) {
-                Toast.makeText(this, "Не удалось открыть " + title, Toast.LENGTH_SHORT).show();
-            }
-        });
-        row.addView(link, new LinearLayout.LayoutParams(0, dp(52), 1));
+    private void openLink(String title, String url) {
+        toggleMenu();
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось открыть " + title, Toast.LENGTH_SHORT).show();
+        }
     }
 
     // просим систему открыть чужое приложение небольшим окном
@@ -380,10 +305,7 @@ public class OverlayService extends Service {
 
     private void toggleMenu() {
         if (scroll.getVisibility() == View.GONE) {
-            AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-            volume.setProgress(audio.getStreamVolume(AudioManager.STREAM_MUSIC));
             obs.setVisibility(View.GONE);
-            refreshMusicButton();
             scroll.setVisibility(View.VISIBLE);
         } else {
             scroll.setVisibility(View.GONE);
@@ -437,8 +359,6 @@ public class OverlayService extends Service {
 
     @Override
     public void onDestroy() {
-        if (player != null) player.release();
-        if (tiktok != null) tiktok.hide();
         if (results != null) results.hide();
         if (root != null) wm.removeView(root);
         super.onDestroy();

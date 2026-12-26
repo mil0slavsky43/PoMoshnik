@@ -11,7 +11,6 @@ import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.EditText;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 /** Общее оформление всех окон. */
@@ -65,13 +64,7 @@ class Ui {
     static void style(View view) {
         Context context = view.getContext();
         if (view instanceof WebView) return;
-        if (view instanceof SeekBar) {
-            SeekBar bar = (SeekBar) view;
-            bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
-            bar.setThumbTintList(ColorStateList.valueOf(ACCENT));
-            bar.setProgressBackgroundTintList(ColorStateList.valueOf(MUTED));
-            bar.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
-        } else if (view instanceof CompoundButton) {
+        if (view instanceof CompoundButton) {
             CompoundButton box = (CompoundButton) view;
             box.setTextColor(TEXT);
             box.setButtonTintList(ColorStateList.valueOf(ACCENT));
@@ -86,7 +79,7 @@ class Ui {
             button.setAllCaps(false);
             button.setTextColor(new ColorStateList(
                     new int[][]{{-android.R.attr.state_enabled}, {}}, new int[]{MUTED, TEXT}));
-            fill(button, BUTTON);
+            fill(button, button.getTag() instanceof Integer ? (Integer) button.getTag() : BUTTON);
             ViewGroup.LayoutParams params = button.getLayoutParams();
             if (params instanceof ViewGroup.MarginLayoutParams) {
                 int gap = dp(context, 3);

@@ -11,19 +11,8 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 public class MainActivity extends Activity {
-    @Override
-    protected void onActivityResult(int request, int result, Intent data) {
-        if (request != 2 || result != RESULT_OK || data == null || data.getData() == null) return;
-        Uri tree = data.getData();
-        getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        getSharedPreferences("app", MODE_PRIVATE).edit()
-                .putString("music_folder", tree.toString()).apply();
-        Toast.makeText(this, "Папка сохранена", Toast.LENGTH_SHORT).show();
-    }
-
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -51,9 +40,15 @@ public class MainActivity extends Activity {
         });
         add(layout, "Выключить", () -> stopService(new Intent(this, OverlayService.class)));
 
-        layout.addView(Ui.header(this, "Музыка из файлов"));
-        add(layout, "Выбрать папку с музыкой", () ->
-                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 2));
+        layout.addView(Ui.header(this, "Как пользоваться"));
+        TextView help = new TextView(this);
+        help.setText("🔍  поиск Google в окне\n\n☰  приложения, плеер и запись экрана\n\n"
+                + "Кнопку 🔍 можно перетаскивать по экрану.");
+        help.setTextSize(15);
+        help.setBackground(Ui.card(this));
+        int inner = Ui.dp(this, 16);
+        help.setPadding(inner, inner, inner, inner);
+        layout.addView(help);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.BACKGROUND);
