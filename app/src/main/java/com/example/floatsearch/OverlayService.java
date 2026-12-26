@@ -5,7 +5,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
+import android.app.ActivityOptions;
 import android.content.Intent;
+import android.graphics.Rect;
+import android.util.DisplayMetrics;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -227,6 +230,16 @@ public class OverlayService extends Service {
 
         box.addView(Ui.header(this, "Ярлыки"));
         box.addView(links);
+
+        Button spotifyWindow = new Button(this);
+        spotifyWindow.setText("Spotify в окне");
+        spotifyWindow.setOnClickListener(v -> openInWindow("Spotify", "com.spotify.music"));
+        Button tiktokWindow = new Button(this);
+        tiktokWindow.setText("TikTok в окне");
+        tiktokWindow.setOnClickListener(v ->
+                openInWindow("TikTok", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill"));
+        box.addView(spotifyWindow);
+        box.addView(tiktokWindow);
         box.addView(feed);
         box.addView(Ui.header(this, "Запись"));
         box.addView(obsButton);
@@ -331,6 +344,38 @@ public class OverlayService extends Service {
             }
         });
         row.addView(link, new LinearLayout.LayoutParams(0, dp(52), 1));
+    }
+
+    // просим систему открыть чужое приложение небольшим окном
+    private void openInWindow(String title, String... packages) {
+        toggleMenu();
+        Intent intent = null;
+        for (String name : packages) {
+            intent = getPackageManager().getLaunchIntentForPackage(name);
+            if (intent != null) break;
+        }
+        if (intent == null) {
+            Toast.makeText(this, title + " не установлен", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+        DisplayMetrics screen = getResources().getDisplayMetrics();
+        int width = screen.widthPixels * 6 / 10;
+        int height = screen.heightPixels / 2;
+        int left = screen.widthPixels - width - dp(8);
+        int top = screen.heightPixels / 4;
+        ActivityOptions options = ActivityOptions.makeBasic();
+        options.setLaunchBounds(new Rect(left, top, left + width, top + height));
+        try {
+            // 5 = режим свободного окна; метод скрытый и есть не на всех прошивках
+            ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(options, 5);
+        } catch (Exception ignored) { }
+        try {
+            startActivity(intent, options.toBundle());
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось открыть " + title, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void toggleMenu() {
